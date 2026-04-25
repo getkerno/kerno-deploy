@@ -1,0 +1,49 @@
+# Kerno — Customer Deployment
+#
+# 1. Copy this file and .env.example to your server
+# 2. Rename .env.example to .env and fill in your values
+# 3. Run: docker compose up -d
+# 4. Visit http://localhost:3000/setup to verify configuration
+#
+# For updates: docker compose pull && docker compose up -d
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: kerno-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kerno
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kerno}
+      POSTGRES_DB: kerno
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kerno -d kerno"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ghcr.io/getkerno/kerno:latest
+    container_name: kerno
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kerno:${POSTGRES_PASSWORD:-kerno}@postgres:5432/kerno
+      # Required for NextAuth to accept the docker host as a trusted origin.
+      # Override AUTH_URL in .env if you put Kerno behind a reverse proxy.
+      AUTH_TRUST_HOST: "true"
+      AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+      - "${API_PORT:-3001}:3001"
+    volumes:
+      - kerno_data:/app/memory
+
+volumes:
+  postgres_data:
+  kerno_data:
